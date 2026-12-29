@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>상품 바코드 생성기</title>
+<meta name="claude:search" content="태블릿용 EAN-13 바코드 생성기. 직원이 상품코드 13자리를 숫자 키패드로 입력하면 스캐너로 읽을 수 있는 바코드가 바로 표시된다. 잘못 입력한 번호 확인, 바코드 크기 조절, 최근 바코드 다시 열기 기능이 있다. 흰 바코드 화면과 검은 키패드로 나뉜 화면.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--stone:#e7e4df;--black:#171513;--key:#2c2926;--brick:#c8371e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:light;background:var(--black);color:var(--black);font:16px/1.5 Pretendard,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr)}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;min-height:44px;padding:0 16px;cursor:pointer;color:inherit;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
+[hidden]{display:none!important}
+#sheet{background:#fff;display:flex;flex-direction:column;overflow:auto}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:16px 24px}
+h1{font-size:20px;line-height:1.2;margin:0}
+#sizes{display:flex;gap:4px;align-items:center}
+#sizes button{background:none;padding:0 14px}
+#sizes button[aria-pressed=true]{background:var(--black);color:#fff}
+#view{flex:1 0 auto;min-height:250px;display:grid;place-items:center;text-align:center;padding:16px 0}
+#view svg{display:block;margin:auto}
+#empty{padding:0 24px;font-size:clamp(22px,3vw,32px);line-height:1.35;font-weight:700}
+#empty small{display:block;margin-top:8px;font-size:16px;font-weight:400}
+#recent{background:var(--stone);padding:12px 24px 16px}
+#recent>:first-child{display:flex;align-items:center;justify-content:space-between}
+h2{font-size:16px;margin:0}
+#wipe{background:none;font-weight:400;padding:0 0 0 16px;text-decoration:underline}
+#list{display:flex;gap:8px;overflow-x:auto;padding:4px 3px}
+#list button{flex:none;background:#fff;font-variant-numeric:tabular-nums}
+#pad{color:#fff;padding:20px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+label{font-weight:600}
+#code{width:100%;height:68px;border:0;border-radius:8px;background:#fff;color:var(--black);font:700 clamp(24px,3vw,36px)/1 Pretendard,"Noto Sans KR","Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.04em;text-align:center;padding:0 8px}
+#msg{margin:0;min-height:48px}
+#msg.bad{background:var(--brick);border-radius:8px;padding:10px 14px;font-weight:600}
+#fill{background:var(--stone);color:var(--black);min-height:44px}
+#pre,#keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pre button{background:none;box-shadow:inset 0 0 0 2px #6b645d;padding:0 4px}
+#keys{flex:1;grid-auto-rows:minmax(56px,1fr)}
+#keys button{background:var(--key);font-size:28px;padding:0}
+#keys button:active{background:#5a534d}
+#keys .word{font-size:18px}
+#keys #clear{background:var(--brick)}
+@media(max-width:759px),(orientation:portrait){
+body{display:flex;flex-direction:column;height:auto;min-height:100%}
+#sheet,#pad{overflow:visible}#sheet{flex:1 0 auto}
+header{padding:10px 16px}#view{min-height:210px;padding:8px 0}#recent{padding:4px 16px 8px}
+#pad{padding:14px 16px 20px}#keys{flex:none;grid-auto-rows:clamp(56px,8vh,96px)}
+}
+</style>
+</head>
+<body>
+<main id="sheet">
+<header><h1>상품 바코드 생성기</h1><div id="sizes" role="group" aria-label="바코드 크기"><button type="button" data-s="2">작게</button><button type="button" data-s="3">보통</button><button type="button" data-s="4">크게</button></div></header>
+<div id="view" aria-live="polite">
+<div id="empty">상품코드 13자리를 입력하세요<small>모두 입력하면 여기에 바코드가 나타납니다</small></div>
+<div id="bar" hidden></div>
+</div>
+<section id="recent" hidden><div><h2>최근 바코드</h2><button type="button" id="wipe">기록 지우기</button></div><div id="list"></div></section>
+</main>
+<section id="pad" aria-label="상품코드 입력">
+<label for="code">상품코드</label>
+<input id="code" inputmode="none" autocomplete="off" spellcheck="false" enterkeyhint="done">
+<p id="msg" role="status"></p>
+<button type="button" id="fill" hidden></button>
+<div id="pre"><button type="button" data-k="978">978 도서</button><button type="button" data-k="979">979 도서</button><button type="button" data-k="880">880 국산</button></div>
+<div id="keys"><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" id="clear" class="word">전체 삭제</button><button type="button" data-k="0">0</button><button type="button" id="back" class="word">한 칸 지움</button></div>
+</section>
+<script>
+{
+const $ = id => document.getElementById(id);
+const code = $('code');
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+};
+let size = store.get('ean-size', 3);
+let recent = store.get('ean-recent', []);
+
+// 앞 12자리로 마지막 검증 숫자를 계산
+function checkDigit(s) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) sum += +s[i] * (i % 2 ? 3 : 1);
+  return String((10 - sum % 10) % 10);
+}
+
+// EAN-13 막대 패턴 95칸 (1 = 검정)
+function encode(s) {
+  const L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+  const P = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'][+s[0]];
+  const flip = c => c.replace(/./g, b => b === '1' ? '0' : '1');
+  const R = d => flip(L[d]);
+  const G = d => [...R(d)].reverse().join('');
+  let out = '101';
+  for (let i = 1; i <= 6; i++) out += P[i - 1] === 'L' ? L[s[i]] : G(s[i]);
+  out += '01010';
+  for (let i = 7; i <= 12; i++) out += R(s[i]);
+  return out + '101';
+}
+
+// 좌우 여백 포함 117칸. 막대 한 칸을 화면 픽셀의 정수배로 맞춰 굵기 오차를 막음
+function draw(s) {
+  const bits = encode(s), dpr = devicePixelRatio || 1, W = 117, Q = 11;
+  const fit = Math.min(size, $('view').clientWidth / W);
+  const m = Math.max(1, Math.floor(fit * dpr + 1e-6)) / dpr;
+  let bars = '';
+  for (let i = 0; i < 95;) {
+    if (bits[i] === '0') { i++; continue }
+    let n = 1;
+    while (bits[i + n] === '1') n++;
+    const guard = i < 3 || i >= 92 || (i >= 45 && i < 50);
+    bars += `<rect x="${(Q + i) * m}" y="0" width="${n * m}" height="${(guard ? 65 : 60) * m}"/>`;
+    i += n;
+  }
+  const text = (t, x, len) => `<text x="${x * m}" y="${70 * m}" ${len ? `textLength="${len * m}" lengthAdjust="spacing"` : ''}>${t}</text>`;
+  $('bar').innerHTML = `<svg width="${W * m}" height="${74 * m}" role="img" aria-label="바코드 ${s}" fill="#000" shape-rendering="crispEdges" font-size="${10 * m}" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="#fff"/>${bars}${text(s[0], 2)}${text(s.slice(1, 7), Q + 5, 38)}${text(s.slice(7), Q + 52, 38)}</svg>`;
+}
+
+function showRecent() {
+  $('recent').hidden = !recent.length;
+  $('list').innerHTML = recent.map(c => `<button type="button" data-c="${c}">${c}</button>`).join('');
+}
+
+function update() {
+  const s = code.value, n = s.length;
+  const ok = n === 13 && checkDigit(s) === s[12], bad = n === 13 && !ok;
+  $('msg').className = bad ? 'bad' : '';
+  $('msg').textContent = bad ? '번호가 맞지 않습니다. 상품의 숫자와 다시 비교해 주세요.'
+    : ok ? '바코드를 키오스크 스캐너에 비춰 주세요.'
+    : n ? `${13 - n}자리 더 입력하세요.` : '바코드 아래에 적힌 숫자를 입력하세요.';
+  // 키패드가 밀리지 않도록 같은 자리에서 교체
+  $('fill').hidden = n !== 12;
+  $('pre').hidden = n === 12;
+  if (n === 12) $('fill').textContent = `마지막 숫자가 안 보이면 ${checkDigit(s)} 채우기`;
+  for (const b of $('pre').children) b.disabled = n > 0;
+  $('bar').hidden = !ok;
+  $('empty').hidden = ok;
+  if (ok) {
+    draw(s);
+    if (recent[0] !== s) {
+      recent = [s, ...recent.filter(c => c !== s)].slice(0, 10);
+      store.set('ean-recent', recent);
+      showRecent();
+    }
+  }
+  for (const b of $('sizes').children) b.setAttribute('aria-pressed', +b.dataset.s === size);
+}
+
+function insert(t) {
+  const a = code.selectionStart, b = code.selectionEnd;
+  if (code.value.length - (b - a) + t.length > 13) return;
+  code.setRangeText(t, a, b, 'end');
+  update();
+}
+function setCode(s) { code.value = s; code.setSelectionRange(s.length, s.length); update() }
+
+// 키패드를 눌러도 입력칸의 커서 위치를 유지
+$('pad').addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault() });
+$('pad').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault() });
+$('pad').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.k) insert(b.dataset.k);
+  else if (b.id === 'clear') setCode('');
+  else if (b.id === 'fill') setCode(code.value + checkDigit(code.value));
+  else if (b.id === 'back') {
+    const a = code.selectionStart, z = code.selectionEnd;
+    code.setRangeText('', a === z ? Math.max(0, a - 1) : a, z, 'end');
+    update();
+  }
+});
+// 외장 키보드 입력과 붙여넣기 (공백, 하이픈 제거)
+code.addEventListener('input', () => {
+  const at = code.value.slice(0, code.selectionStart).replace(/\D/g, '').length;
+  code.value = code.value.replace(/\D/g, '').slice(0, 13);
+  code.setSelectionRange(at, at);
+  update();
+});
+$('list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCode(b.dataset.c) });
+$('wipe').addEventListener('click', () => { recent = []; store.set('ean-recent', recent); showRecent() });
+$('sizes').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (b) { size = +b.dataset.s; store.set('ean-size', size); update() }
+});
+addEventListener('resize', update);
+
+showRecent();
+update();
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ code: code.value }));
+hot?.ready?.(d => { if (d?.code && !code.value) setCode(d.code) });
+}
+</script>
+</body>
+</html>
