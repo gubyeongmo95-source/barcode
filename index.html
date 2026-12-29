@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>상품 바코드 생성기</title>
-<meta name="claude:search" content="태블릿용 EAN-13 바코드 생성기. 직원이 상품코드 13자리를 숫자 키패드로 입력하면 스캐너로 읽을 수 있는 바코드가 바로 표시된다. 잘못 입력한 번호 확인, 바코드 크기 조절, 최근 바코드 다시 열기 기능이 있다. 흰 바코드 화면과 검은 키패드로 나뉜 화면.">
+<meta name="claude:search" content="태블릿용 EAN-13 바코드 생성기. 직원이 상품코드 13자리를 숫자 키패드로 입력하면 스캐너로 읽을 수 있는 바코드가 바로 표시된다. 잘못 입력한 번호 확인, 바코드 크기 조절, 최근 바코드 다시 열기, 자주 쓰는 상품 버튼, 자동 화면 비우기, 오프라인 사용 기능이 있다. 흰 바코드 화면과 검은 키패드로 나뉜 화면.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{--stone:#e7e4df;--black:#171513;--key:#2c2926;--brick:#c8371e}
@@ -15,15 +15,25 @@ button:disabled{opacity:.35;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--brick);outline-offset:2px}
 [hidden]{display:none!important}
 #sheet{background:#fff;display:flex;flex-direction:column;overflow:auto}
-header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:16px 24px}
+header{background:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:16px 24px}
 h1{font-size:20px;line-height:1.2;margin:0}
 #sizes{display:flex;gap:4px;align-items:center}
 #sizes button{background:none;padding:0 14px}
 #sizes button[aria-pressed=true]{background:var(--black);color:#fff}
-#view{flex:1 0 auto;min-height:250px;display:grid;place-items:center;text-align:center;padding:16px 0}
+#view{background:#fff;flex:1 0 auto;min-height:310px;display:grid;place-items:center;text-align:center;padding:16px 0}
 #view svg{display:block;margin:auto}
 #empty{padding:0 24px;font-size:clamp(22px,3vw,32px);line-height:1.35;font-weight:700}
 #empty small{display:block;margin-top:8px;font-size:16px;font-weight:400}
+#view .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;margin-top:8px;padding:0 16px}
+#tag b{font-size:20px;overflow-wrap:anywhere}
+#view .row button{background:var(--stone)}#view .row #save{background:var(--black);color:#fff}
+#name{height:44px;width:240px;max-width:100%;font:inherit;padding:0 12px;border:2px solid var(--black);border-radius:8px;background:#fff;color:var(--black)}
+#left{margin:8px 0 0;min-height:24px;font-variant-numeric:tabular-nums}
+#fav{background:#fff;border-top:2px solid var(--stone);padding:12px 24px 16px}
+#fav p{margin:4px 0 0}
+#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:176px;overflow-y:auto;padding:4px 3px}
+#items button{background:var(--black);color:#fff;min-height:52px;padding:6px 10px;overflow-wrap:anywhere}
+#net{margin:0;font-size:14px}
 #recent{background:var(--stone);padding:12px 24px 16px}
 #recent>:first-child{display:flex;align-items:center;justify-content:space-between}
 h2{font-size:16px;margin:0}
@@ -45,8 +55,9 @@ label{font-weight:600}
 #keys #clear{background:var(--brick)}
 @media(max-width:759px),(orientation:portrait){
 body{display:flex;flex-direction:column;height:auto;min-height:100%}
-#sheet,#pad{overflow:visible}#sheet{flex:1 0 auto}
-header{padding:10px 16px}#view{min-height:210px;padding:8px 0}#recent{padding:4px 16px 8px}
+/* 키패드를 바코드 바로 아래에 두어 목록이 늘어도 움직이지 않게 함 */
+#sheet{display:contents}#pad{overflow:visible;order:1}#fav{order:2;padding:12px 16px}#recent{order:3}
+header{padding:10px 16px}#view{padding:8px 0}#recent{padding:4px 16px 8px}
 #pad{padding:14px 16px 20px}#keys{flex:none;grid-auto-rows:clamp(56px,8vh,96px)}
 }
 </style>
@@ -56,8 +67,14 @@ header{padding:10px 16px}#view{min-height:210px;padding:8px 0}#recent{padding:4p
 <header><h1>상품 바코드 생성기</h1><div id="sizes" role="group" aria-label="바코드 크기"><button type="button" data-s="2">작게</button><button type="button" data-s="3">보통</button><button type="button" data-s="4">크게</button></div></header>
 <div id="view" aria-live="polite">
 <div id="empty">상품코드 13자리를 입력하세요<small>모두 입력하면 여기에 바코드가 나타납니다</small></div>
-<div id="bar" hidden></div>
+<div id="done" hidden>
+<div id="bar"></div>
+<div id="tag" class="row"><b id="label"></b><button type="button" id="edit"></button></div>
+<form id="form" class="row" hidden><input id="name" maxlength="20" autocomplete="off" aria-label="상품 이름" placeholder="상품 이름 (예: 쇼핑백 대)"><button id="save">저장</button><button type="button" id="cancel">취소</button><button type="button" id="del">등록 해제</button></form>
+<p id="left" aria-hidden="true"></p>
 </div>
+</div>
+<section id="fav"><h2>자주 쓰는 상품</h2><p id="hint">바코드를 띄운 뒤 ‘자주 쓰는 상품에 등록’을 누르면 여기에 버튼이 생깁니다.</p><div id="items"></div><p id="net" hidden>이 태블릿은 인터넷이 끊겨도 사용할 수 있습니다.</p></section>
 <section id="recent" hidden><div><h2>최근 바코드</h2><button type="button" id="wipe">기록 지우기</button></div><div id="list"></div></section>
 </main>
 <section id="pad" aria-label="상품코드 입력">
@@ -74,10 +91,13 @@ const $ = id => document.getElementById(id);
 const code = $('code');
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } }
 };
 let size = store.get('ean-size', 3);
 let recent = store.get('ean-recent', []);
+let favs = store.get('ean-favs', []);  // [{c: 상품코드, n: 이름}]
+let last = Date.now();                 // 마지막으로 화면을 만진 시각
+const nameOf = c => favs.find(f => f.c === c)?.n;
 
 // 앞 12자리로 마지막 검증 숫자를 계산
 function checkDigit(s) {
@@ -123,6 +143,52 @@ function showRecent() {
   $('list').innerHTML = recent.map(c => `<button type="button" data-c="${c}">${c}</button>`).join('');
 }
 
+// 이름은 직원이 입력한 글자이므로 textContent로만 넣음
+function showFavs() {
+  $('hint').hidden = favs.length > 0;
+  $('items').replaceChildren(...favs.map(f => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.c = f.c;
+    b.textContent = f.n;
+    return b;
+  }));
+}
+function showTag() {
+  const n = nameOf(code.value);
+  $('label').textContent = n || '';
+  $('edit').textContent = n ? '이름 수정' : '자주 쓰는 상품에 등록';
+}
+function openForm(open) {
+  $('form').hidden = !open;
+  $('tag').hidden = open;
+  if (!open) return;
+  const n = nameOf(code.value);
+  $('name').value = n || '';
+  $('del').hidden = !n;
+  $('name').focus();
+}
+function saveFavs(next) {
+  if (!store.set('ean-favs', next)) {
+    $('msg').className = 'bad';
+    $('msg').textContent = '이 브라우저에는 저장할 수 없습니다. 시크릿 모드인지 확인해 주세요.';
+    return;
+  }
+  navigator.storage?.persist?.().catch(() => {});
+  favs = next;
+  showFavs();
+  showTag();
+  openForm(false);
+}
+
+// 1분 동안 만지지 않으면 화면을 비움 (이름 입력 중에는 3분)
+function tick() {
+  if (!code.value) { $('left').textContent = ''; return }
+  const rest = Math.ceil(($('form').hidden ? 60 : 180) - (Date.now() - last) / 1000);
+  if (rest <= 0) setCode('');
+  else $('left').textContent = `${rest}초 뒤 화면이 비워집니다`;
+}
+
 function update() {
   const s = code.value, n = s.length;
   const ok = n === 13 && checkDigit(s) === s[12], bad = n === 13 && !ok;
@@ -135,7 +201,11 @@ function update() {
   $('pre').hidden = n === 12;
   if (n === 12) $('fill').textContent = `마지막 숫자가 안 보이면 ${checkDigit(s)} 채우기`;
   for (const b of $('pre').children) b.disabled = n > 0;
-  $('bar').hidden = !ok;
+  // 바코드가 뜰 때 키패드가 밀리지 않도록 높이를 미리 확보
+  $('view').style.minHeight = size * 74 + 108 + 'px';
+  $('done').hidden = !ok;
+  openForm(false);
+  showTag();
   $('empty').hidden = ok;
   if (ok) {
     draw(s);
@@ -146,6 +216,7 @@ function update() {
     }
   }
   for (const b of $('sizes').children) b.setAttribute('aria-pressed', +b.dataset.s === size);
+  tick();
 }
 
 function insert(t) {
@@ -154,7 +225,7 @@ function insert(t) {
   code.setRangeText(t, a, b, 'end');
   update();
 }
-function setCode(s) { code.value = s; code.setSelectionRange(s.length, s.length); update() }
+function setCode(s) { last = Date.now(); code.value = s; code.setSelectionRange(s.length, s.length); update() }
 
 // 키패드를 눌러도 입력칸의 커서 위치를 유지
 $('pad').addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault() });
@@ -184,7 +255,29 @@ $('sizes').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (b) { size = +b.dataset.s; store.set('ean-size', size); update() }
 });
-addEventListener('resize', update);
+// 화면 키보드가 열려도 이름 입력칸이 닫히지 않도록 바코드만 다시 그림
+addEventListener('resize', () => { if (!$('done').hidden) draw(code.value) });
+
+$('items').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCode(b.dataset.c) });
+$('edit').addEventListener('click', () => openForm(true));
+$('cancel').addEventListener('click', () => openForm(false));
+$('del').addEventListener('click', () => saveFavs(favs.filter(f => f.c !== code.value)));
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = $('name').value.trim(), c = code.value;
+  if (!n) { $('name').focus(); return }
+  saveFavs(nameOf(c) ? favs.map(f => f.c === c ? { c, n } : f) : [...favs, { c, n }]);
+});
+
+for (const t of ['pointerdown', 'keydown', 'input']) addEventListener(t, () => { last = Date.now(); tick() }, true);
+setInterval(tick, 1000);
+document.addEventListener('visibilitychange', tick);
+
+if (/^https?:$/.test(location.protocol) && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.ready.then(() => { $('net').hidden = false }).catch(() => {});
+}
+showFavs();
 
 showRecent();
 update();
