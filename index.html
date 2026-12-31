@@ -17,6 +17,12 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--brick);outline-
 #sheet{background:#fff;display:flex;flex-direction:column;overflow:auto}
 header{background:#fff;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;padding:16px 24px}
 h1{font-size:20px;line-height:1.2;margin:0}
+#title{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}#admin,#adm button{background:var(--stone)}
+#adm{border:0;border-radius:8px;padding:20px;width:min(720px,calc(100vw - 16px));max-width:none;background:#fff;color:var(--black);text-align:center}
+#adm::backdrop{background:var(--black)}#adm h2{font-size:20px}#adm svg{display:block;margin:24px auto 8px}
+#adm form{display:grid;gap:12px;margin-top:12px}#adm p{margin:0}#adm .row{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:16px}
+#acode{height:56px;width:100%;font:inherit;font-size:24px;font-weight:700;text-align:center;border:2px solid var(--black);border-radius:8px;background:#fff;color:var(--black)}
+#adm #asave,#adm #aclose{background:var(--black);color:#fff}#awarn{color:var(--brick);font-weight:600}
 #sizes{display:flex;gap:4px;align-items:center}
 #sizes button{background:none;padding:0 14px}
 #sizes button[aria-pressed=true]{background:var(--black);color:#fff}
@@ -69,7 +75,7 @@ header{padding:10px 16px}#view{padding:8px 0}#recent{padding:4px 16px 8px}
 </head>
 <body>
 <main id="sheet">
-<header><h1>상품 바코드 생성기</h1><div id="sizes" role="group" aria-label="바코드 크기"><button type="button" data-s="2">작게</button><button type="button" data-s="3">보통</button><button type="button" data-s="4">크게</button></div></header>
+<header><div id="title"><h1>상품 바코드 생성기</h1><button type="button" id="admin">관리자코드</button></div><div id="sizes" role="group" aria-label="바코드 크기"><button type="button" data-s="2">작게</button><button type="button" data-s="3">보통</button><button type="button" data-s="4">크게</button></div></header>
 <div id="view" aria-live="polite">
 <div id="empty">상품코드 13자리를 입력하세요<small>모두 입력하면 여기에 바코드가 나타납니다</small></div>
 <div id="done" hidden>
@@ -90,6 +96,11 @@ header{padding:10px 16px}#view{padding:8px 0}#recent{padding:4px 16px 8px}
 <div id="pre"><button type="button" data-k="978">978 도서</button><button type="button" data-k="979">979 도서</button><button type="button" data-k="880">880 국산</button></div>
 <div id="keys"><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" id="clear" class="word">전체 삭제</button><button type="button" data-k="0">0</button><button type="button" id="back" class="word">한 칸 지움</button></div>
 </section>
+<dialog id="adm" aria-labelledby="atitle">
+<h2 id="atitle">관리자코드</h2>
+<div id="ashow"><div id="abar"></div><div class="row"><button type="button" id="aedit">코드 변경</button><button type="button" id="aclose">닫기</button></div></div>
+<form id="aform"><label for="acode">관리자코드 숫자를 입력하세요</label><input id="acode" inputmode="numeric" autocomplete="off" maxlength="30"><p>이 태블릿에만 저장되며 인터넷에는 올라가지 않습니다.</p><p id="awarn" role="alert"></p><div class="row"><button id="asave">저장</button><button type="button" id="acancel">취소</button></div></form>
+</dialog>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -142,6 +153,30 @@ function draw(s) {
   }
   const text = (t, x, len) => `<text x="${x * m}" y="${70 * m}" ${len ? `textLength="${len * m}" lengthAdjust="spacing"` : ''}>${t}</text>`;
   $('bar').innerHTML = `<svg width="${W * m}" height="${74 * m}" role="img" aria-label="바코드 ${s}" fill="#000" shape-rendering="crispEdges" font-size="${10 * m}" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="#fff"/>${bars}${text(s[0], 2)}${text(s.slice(1, 7), Q + 5, 38)}${text(s.slice(7), Q + 52, 38)}</svg>`;
+}
+
+// 관리자코드는 자릿수가 EAN-13과 달라 Code 128로 그림. 저장소가 공개이므로 번호를 이 파일에 적지 말 것
+const C128 = '212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111314111221411431111111224111422121124121421141122141221112214112412122114122411142112142211241211221114413111241112134111111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141114131311141411131211412211214211232'.match(/.{6}/g);
+// 숫자는 두 자리씩(C형) 묶고, 홀수 자리면 마지막 한 자리만 B형으로
+function encode128(s) {
+  const v = [105, ...s.match(/\d\d/g).map(Number)];
+  if (s.length % 2) v.push(100, 16 + +s.at(-1));
+  v.push(v.reduce((a, x, i) => a + x * (i || 1), 0) % 103);
+  return [...v.map(x => C128[x]), '2331112'].join('').replace(/./g, (w, i) => (i % 2 ? '0' : '1').repeat(w));
+}
+let admin = store.get('ean-admin', '');
+function drawAdmin() {
+  const bits = encode128(admin), dpr = devicePixelRatio || 1, W = bits.length + 20;
+  const m = Math.max(1, Math.floor(Math.min(size, $('abar').clientWidth / W) * dpr + 1e-6)) / dpr;
+  let bars = '';
+  for (const r of bits.matchAll(/1+/g)) bars += `<rect x="${(10 + r.index) * m}" y="0" width="${r[0].length * m}" height="150"/>`;
+  $('abar').innerHTML = `<svg width="${W * m}" height="184" role="img" aria-label="관리자코드 바코드" fill="#000" shape-rendering="crispEdges" font-size="22" font-family="Arial,sans-serif" text-anchor="middle"><rect width="100%" height="100%" fill="#fff"/>${bars}<text x="50%" y="176">${admin}</text></svg>`;
+}
+function showAdmin(edit) {
+  $('ashow').hidden = edit;
+  $('aform').hidden = !edit;
+  $('awarn').textContent = '';
+  if (edit) { $('acode').value = admin; $('acode').focus() } else drawAdmin();
 }
 
 // 상품 버튼. 이름은 직원이 입력한 글자이므로 textContent로만 넣음
@@ -217,6 +252,7 @@ function saveFavs(next) {
 
 // 1분 동안 만지지 않으면 화면을 비움 (이름 입력 중에는 3분)
 function tick() {
+  if ($('adm').open && Date.now() - last > 60000) $('adm').close();
   if (!code.value) { $('left').textContent = ''; return }
   const rest = Math.ceil(($('form').hidden ? 60 : 180) - (Date.now() - last) / 1000);
   if (rest <= 0) setCode('');
@@ -290,9 +326,22 @@ $('sizes').addEventListener('click', e => {
   if (b) { size = +b.dataset.s; store.set('ean-size', size); update() }
 });
 // 화면 키보드가 열려도 이름 입력칸이 닫히지 않도록 바코드만 다시 그림
-addEventListener('resize', () => { if (!$('done').hidden) draw(code.value) });
+addEventListener('resize', () => { if (!$('done').hidden) draw(code.value); if ($('adm').open && !$('ashow').hidden) drawAdmin() });
 
 $('items').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCode(b.dataset.c) });
+$('admin').addEventListener('click', () => { $('adm').showModal(); showAdmin(!admin) });
+$('aedit').addEventListener('click', () => showAdmin(true));
+$('aclose').addEventListener('click', () => $('adm').close());
+$('acancel').addEventListener('click', () => admin ? showAdmin(false) : $('adm').close());
+$('aform').addEventListener('submit', e => {
+  e.preventDefault();
+  const s = $('acode').value.replace(/[\s-]/g, '');
+  if (!/^\d{4,30}$/.test(s)) { $('awarn').textContent = '숫자 4~30자리로 입력해 주세요.'; return }
+  if (!store.set('ean-admin', s)) { $('awarn').textContent = '저장할 수 없습니다. 저장 공간이 가득 찼거나 시크릿 모드일 수 있습니다.'; return }
+  navigator.storage?.persist?.().catch(() => {});
+  admin = s;
+  showAdmin(false);
+});
 $('edit').addEventListener('click', () => openForm(true));
 $('nopic').addEventListener('click', () => setPhoto(''));
 $('file').addEventListener('change', async () => {
