@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>상품 바코드 생성기</title>
-<meta name="claude:search" content="태블릿용 EAN-13 바코드 생성기. 직원이 상품코드 13자리를 숫자 키패드로 입력하면 스캐너로 읽을 수 있는 바코드가 바로 표시된다. 잘못 입력한 번호 확인, 바코드 크기 조절, 최근 바코드 다시 열기, 자주 쓰는 상품 버튼, 자동 화면 비우기, 오프라인 사용 기능이 있다. 흰 바코드 화면과 검은 키패드로 나뉜 화면.">
+<meta name="claude:search" content="태블릿용 EAN-13 바코드 생성기. 직원이 상품코드 13자리를 숫자 키패드로 입력하면 스캐너로 읽을 수 있는 바코드가 바로 표시된다. 잘못 입력한 번호 확인, 바코드 크기 조절, 최근 바코드 다시 열기, 이름과 사진으로 찾는 자주 쓰는 상품 버튼, 자동 화면 비우기, 오프라인 사용 기능이 있다. 흰 바코드 화면과 검은 키패드로 나뉜 화면.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root{--stone:#e7e4df;--black:#171513;--key:#2c2926;--brick:#c8371e}
@@ -31,7 +31,12 @@ h1{font-size:20px;line-height:1.2;margin:0}
 #left{margin:8px 0 0;min-height:24px;font-variant-numeric:tabular-nums}
 #fav{background:#fff;border-top:2px solid var(--stone);padding:12px 24px 16px}
 #fav p{margin:4px 0 0}
-#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:176px;overflow-y:auto;padding:4px 3px}
+#tag{min-height:64px}#view img{width:64px;height:64px;border-radius:8px;object-fit:cover}
+#view .row label{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;background:var(--stone);cursor:pointer}
+#file{position:absolute;opacity:0;width:1px;height:1px}#file:focus-visible+label{outline:3px solid var(--brick);outline-offset:2px}
+#items{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:4px 3px}
+#items button,#list button{display:flex;align-items:center;gap:10px;text-align:start}
+#items img{width:64px;height:64px;border-radius:6px;object-fit:cover;flex:none}#list img{width:36px;height:36px;border-radius:4px;object-fit:cover}
 #items button{background:var(--black);color:#fff;min-height:52px;padding:6px 10px;overflow-wrap:anywhere}
 #net{margin:0;font-size:14px}
 #recent{background:var(--stone);padding:12px 24px 16px}
@@ -69,8 +74,8 @@ header{padding:10px 16px}#view{padding:8px 0}#recent{padding:4px 16px 8px}
 <div id="empty">상품코드 13자리를 입력하세요<small>모두 입력하면 여기에 바코드가 나타납니다</small></div>
 <div id="done" hidden>
 <div id="bar"></div>
-<div id="tag" class="row"><b id="label"></b><button type="button" id="edit"></button></div>
-<form id="form" class="row" hidden><input id="name" maxlength="20" autocomplete="off" aria-label="상품 이름" placeholder="상품 이름 (예: 쇼핑백 대)"><button id="save">저장</button><button type="button" id="cancel">취소</button><button type="button" id="del">등록 해제</button></form>
+<div id="tag" class="row"><img id="pic" alt="" hidden><b id="label"></b><button type="button" id="edit"></button></div>
+<form id="form" class="row" hidden><input id="name" maxlength="20" autocomplete="off" aria-label="상품 이름" placeholder="상품 이름 (예: 쇼핑백 대)"><img id="shot" alt="등록할 사진" hidden><input type="file" id="file" accept="image/*"><label for="file" id="pick">사진 추가</label><button type="button" id="nopic" hidden>사진 빼기</button><button id="save">저장</button><button type="button" id="cancel">취소</button><button type="button" id="del">등록 해제</button></form>
 <p id="left" aria-hidden="true"></p>
 </div>
 </div>
@@ -95,9 +100,10 @@ const store = {
 };
 let size = store.get('ean-size', 3);
 let recent = store.get('ean-recent', []);
-let favs = store.get('ean-favs', []);  // [{c: 상품코드, n: 이름}]
+let favs = store.get('ean-favs', []);  // [{c: 상품코드, n: 이름, p: 사진}]
 let last = Date.now();                 // 마지막으로 화면을 만진 시각
-const nameOf = c => favs.find(f => f.c === c)?.n;
+let photo = '';                         // 등록 창에서 고른 사진
+const favOf = c => favs.find(f => f.c === c);
 
 // 앞 12자리로 마지막 검증 숫자를 계산
 function checkDigit(s) {
@@ -138,45 +144,73 @@ function draw(s) {
   $('bar').innerHTML = `<svg width="${W * m}" height="${74 * m}" role="img" aria-label="바코드 ${s}" fill="#000" shape-rendering="crispEdges" font-size="${10 * m}" font-family="Arial,sans-serif"><rect width="100%" height="100%" fill="#fff"/>${bars}${text(s[0], 2)}${text(s.slice(1, 7), Q + 5, 38)}${text(s.slice(7), Q + 52, 38)}</svg>`;
 }
 
+// 상품 버튼. 이름은 직원이 입력한 글자이므로 textContent로만 넣음
+function itemButton(f) {
+  const b = document.createElement('button'), t = document.createElement('span');
+  b.type = 'button';
+  b.dataset.c = f.c;
+  t.textContent = f.n || f.c;
+  if (f.p) { const i = new Image(); i.src = f.p; i.alt = ''; b.append(i) }
+  b.append(t);
+  return b;
+}
 function showRecent() {
   $('recent').hidden = !recent.length;
-  $('list').innerHTML = recent.map(c => `<button type="button" data-c="${c}">${c}</button>`).join('');
+  $('list').replaceChildren(...recent.map(c => itemButton(favOf(c) || { c })));
 }
 
-// 이름은 직원이 입력한 글자이므로 textContent로만 넣음
 function showFavs() {
   $('hint').hidden = favs.length > 0;
-  $('items').replaceChildren(...favs.map(f => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.c = f.c;
-    b.textContent = f.n;
-    return b;
-  }));
+  $('items').replaceChildren(...favs.map(itemButton));
 }
 function showTag() {
-  const n = nameOf(code.value);
-  $('label').textContent = n || '';
-  $('edit').textContent = n ? '이름 수정' : '자주 쓰는 상품에 등록';
+  const f = favOf(code.value);
+  $('label').textContent = f?.n || '';
+  $('pic').hidden = !f?.p;
+  if (f?.p) $('pic').src = f.p;
+  $('edit').textContent = f ? '이름·사진 수정' : '자주 쓰는 상품에 등록';
 }
+function setPhoto(p) {
+  photo = p;
+  $('shot').hidden = $('nopic').hidden = !p;
+  if (p) $('shot').src = p;
+  $('pick').textContent = p ? '사진 바꾸기' : '사진 추가';
+}
+// 사진을 가운데 기준 정사각형 256px로 줄임 (한 장에 약 10~20KB)
+async function shrink(file) {
+  const url = URL.createObjectURL(file), i = new Image();
+  try {
+    i.src = url;
+    await i.decode();
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    const w = i.naturalWidth, h = i.naturalHeight, s = Math.min(w, h);
+    c.width = c.height = 256;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, 256, 256);
+    g.drawImage(i, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 256, 256);
+    return c.toDataURL('image/jpeg', .75);
+  } finally { URL.revokeObjectURL(url) }
+}
+function warn(t) { $('msg').className = 'bad'; $('msg').textContent = t }
 function openForm(open) {
   $('form').hidden = !open;
   $('tag').hidden = open;
   if (!open) return;
-  const n = nameOf(code.value);
-  $('name').value = n || '';
-  $('del').hidden = !n;
+  const f = favOf(code.value);
+  $('name').value = f?.n || '';
+  setPhoto(f?.p || '');
+  $('del').hidden = !f;
   $('name').focus();
 }
 function saveFavs(next) {
   if (!store.set('ean-favs', next)) {
-    $('msg').className = 'bad';
-    $('msg').textContent = '이 브라우저에는 저장할 수 없습니다. 시크릿 모드인지 확인해 주세요.';
+    warn('저장할 수 없습니다. 저장 공간이 가득 찼거나 시크릿 모드일 수 있습니다.');
     return;
   }
   navigator.storage?.persist?.().catch(() => {});
   favs = next;
   showFavs();
+  showRecent();
   showTag();
   openForm(false);
 }
@@ -202,7 +236,7 @@ function update() {
   if (n === 12) $('fill').textContent = `마지막 숫자가 안 보이면 ${checkDigit(s)} 채우기`;
   for (const b of $('pre').children) b.disabled = n > 0;
   // 바코드가 뜰 때 키패드가 밀리지 않도록 높이를 미리 확보
-  $('view').style.minHeight = size * 74 + 108 + 'px';
+  $('view').style.minHeight = size * 74 + 122 + 'px';
   $('done').hidden = !ok;
   openForm(false);
   showTag();
@@ -260,13 +294,27 @@ addEventListener('resize', () => { if (!$('done').hidden) draw(code.value) });
 
 $('items').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCode(b.dataset.c) });
 $('edit').addEventListener('click', () => openForm(true));
+$('nopic').addEventListener('click', () => setPhoto(''));
+$('file').addEventListener('change', async () => {
+  const file = $('file').files[0], c = code.value;
+  $('file').value = '';
+  last = Date.now();
+  if (!file) return;
+  try {
+    const p = await shrink(file);
+    if (code.value === c && !$('form').hidden) setPhoto(p);
+  } catch { warn('이 사진은 열 수 없습니다. 다른 사진을 골라 주세요.') }
+});
 $('cancel').addEventListener('click', () => openForm(false));
 $('del').addEventListener('click', () => saveFavs(favs.filter(f => f.c !== code.value)));
 $('form').addEventListener('submit', e => {
   e.preventDefault();
   const n = $('name').value.trim(), c = code.value;
-  if (!n) { $('name').focus(); return }
-  saveFavs(nameOf(c) ? favs.map(f => f.c === c ? { c, n } : f) : [...favs, { c, n }]);
+  if (!n && !photo) { warn('상품 이름이나 사진 중 하나는 넣어 주세요.'); $('name').focus(); return }
+  const item = photo ? { c, n, p: photo } : { c, n };
+  $('msg').className = '';
+  $('msg').textContent = '저장했습니다.';
+  saveFavs(favOf(c) ? favs.map(f => f.c === c ? item : f) : [...favs, item]);
 });
 
 for (const t of ['pointerdown', 'keydown', 'input']) addEventListener(t, () => { last = Date.now(); tick() }, true);
